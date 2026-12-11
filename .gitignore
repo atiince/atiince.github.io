@@ -1,0 +1,20 @@
+# rclone yapılandırması (Drive erişim anahtarı içerir, asla yükleme)
+rclone.conf
+*.conf
+
+# Google'dan indirilen istemci bilgileri
+client_secret*.json
+credentials*.json
+*.json.bak
+
+# Günlük dosyaları
+*.log
+
+# Ortam değişkenleri
+.env
+.env.*
+
+# İşletim sistemi dosyaları
+desktop.ini
+Thumbs.db
+.DS_Store

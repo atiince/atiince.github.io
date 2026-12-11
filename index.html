@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="tr" xml:lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>rclone ile Google Drive'a büyük klasör yükleme rehberi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<main>
+<h1
+id="rclone-ile-google-drivea-büyük-klasör-yükleme-rehberi-windows">rclone
+ile Google Drive'a büyük klasör yükleme rehberi (Windows)</h1>
+<p>Bilgisayarındaki büyük bir klasörü (onlarca, yüzlerce GB)
+<strong>rclone</strong> ve <strong>kendi Google OAuth istemcin</strong>
+ile Google Drive'a nasıl yükleyeceğini adım adım anlatan Türkçe bir
+rehber.</p>
+<p>Bu depo aynı zamanda rehberin sahibinin kendi rclone istemcisi için
+gereken <strong>ana sayfa</strong> ve <strong>gizlilik
+politikası</strong> sayfalarını GitHub Pages üzerinden yayınlar.</p>
+<blockquote>
+<p>Bu rehber rclone projesinin resmi belgesi değildir. Google Cloud
+konsolunun menü adları zaman zaman değişir; bir adım tutmazsa <a
+href="https://rclone.org/drive/#making-your-own-client-id">rclone'un
+Drive belgesine</a> bak.</p>
+</blockquote>
+<hr />
+<h2 id="neden-kendi-istemcin">Neden kendi istemcin?</h2>
+<p>rclone'un herkesin ortak kullandığı yerleşik Google istemcisi çok
+yoğun kullanılır. Bu yüzden büyük yüklemelerde sık sık şu hatayı
+alırsın:</p>
+<pre><code>Error 403: Rate Limit Exceeded, rateLimitExceeded</code></pre>
+<p>Ayrıca Google bu ortak istemcinin kullanımını ücretlendireceğini
+duyurduğu için rclone ekibi ortak istemciyi kaldırmayı planlıyor. Kendi
+istemcini oluşturmak ücretsizdir, yaklaşık 10 dakika sürer ve kotayı
+yalnızca sen kullanırsın.</p>
+<h2 id="i̇çindekiler">İçindekiler</h2>
+<ol type="1">
+<li><a href="#1-rcloneu-kur">rclone'u kur</a></li>
+<li><a href="#2-google-cloudda-kendi-oauth-istemcini-oluştur">Google
+Cloud'da kendi OAuth istemcini oluştur</a></li>
+<li><a href="#3-uygulamayı-yayınla-isteğe-bağlı-ama-önerilir">Uygulamayı
+yayınla (isteğe bağlı ama önerilir)</a></li>
+<li><a href="#4-rcloneda-drive-bağlantısını-kur">rclone'da Drive
+bağlantısını kur</a></li>
+<li><a href="#5-klasörü-yükle">Klasörü yükle</a></li>
+<li><a href="#6-yüklemeyi-doğrula">Yüklemeyi doğrula</a></li>
+<li><a href="#7-sorun-giderme">Sorun giderme</a></li>
+<li><a href="#8-yardımcı-powershell-betiği">Yardımcı PowerShell
+betiği</a></li>
+</ol>
+<hr />
+<h2 id="1-rcloneu-kur">1. rclone'u kur</h2>
+<p>PowerShell'i aç ve şunu çalıştır:</p>
+<pre class="powershell"><code>winget install Rclone.Rclone</code></pre>
+<p>Kurulum bitince PowerShell'i kapatıp yeniden aç, sonra kontrol
+et:</p>
+<pre class="powershell"><code>rclone version</code></pre>
+<p><code>winget</code> yoksa <a
+href="https://rclone.org/downloads/">https://rclone.org/downloads/</a>
+adresinden Windows zip dosyasını indirip içindeki
+<code>rclone.exe</code>'yi bir klasöre (ör. <code>C:\rclone</code>)
+çıkarabilirsin.</p>
+<h2 id="2-google-cloudda-kendi-oauth-istemcini-oluştur">2. Google
+Cloud'da kendi OAuth istemcini oluştur</h2>
+<p>Bunu telefondan ya da herhangi bir bilgisayardan yapabilirsin.</p>
+<ol type="1">
+<li><a
+href="https://console.cloud.google.com">https://console.cloud.google.com</a>
+adresine Google hesabınla gir.</li>
+<li>Üstteki proje seçiciden <strong>Yeni proje</strong> oluştur (adı
+örneğin <code>rclone</code>).</li>
+<li><strong>APIs &amp; Services</strong> bölümünde <strong>Enable APIs
+and Services</strong>'e bas, <code>Google Drive API</code>'yi arat ve
+<strong>Enable</strong> de.</li>
+<li>Soldan <strong>Credentials</strong>'a gir. (<strong>Create
+credentials</strong> sihirbazına değil.)</li>
+<li><strong>Configure consent screen</strong>, ardından <strong>Get
+started</strong>'a bas:
+<ul>
+<li><strong>App name:</strong> <code>rclone</code></li>
+<li><strong>User support email:</strong> kendi e-posta adresin</li>
+<li><strong>Audience:</strong> <strong>External</strong></li>
+<li><strong>Contact information:</strong> kendi e-posta adresin</li>
+<li>Şartları kabul et ve <strong>Create</strong>'e bas.</li>
+</ul></li>
+<li><strong>Data Access</strong> sayfasında <strong>Add or remove
+scopes</strong> ile şu kapsamları ekle ve kaydet:
+<ul>
+<li><code>https://www.googleapis.com/auth/drive</code></li>
+<li><code>https://www.googleapis.com/auth/docs</code></li>
+<li><code>https://www.googleapis.com/auth/drive.metadata.readonly</code>
+(isteğe bağlı)</li>
+</ul></li>
+<li><strong>Audience</strong> sayfasında <strong>Add users</strong> ile
+kendi Gmail adresini <strong>test kullanıcısı</strong> olarak ekle.</li>
+<li><strong>Overview</strong> (veya <strong>Clients</strong>) sayfasında
+<strong>Create OAuth client</strong>'a bas, tür olarak <strong>Desktop
+app</strong> seç ve <strong>Create</strong> de.</li>
+<li>Ekranda bir <strong>Client ID</strong> ve bir <strong>Client
+secret</strong> çıkar. Bunları bir kenara not et.</li>
+</ol>
+<blockquote>
+<p><strong>Client ID ve secret'ı kimseyle paylaşma</strong>, bir depoya,
+ekran görüntüsüne ya da sohbete koyma.</p>
+</blockquote>
+<h2 id="3-uygulamayı-yayınla-isteğe-bağlı-ama-önerilir">3. Uygulamayı
+yayınla (isteğe bağlı ama önerilir)</h2>
+<p>Uygulama <strong>Testing</strong> durumundayken verdiğin izin
+<strong>7 gün sonra</strong> kendiliğinden sona erer ve rclone tekrar
+oturum açmanı ister. Tek seferlik bir yükleme 7 günden kısa sürecekse bu
+adımı atlayabilirsin.</p>
+<p>Kalıcı olması için uygulamayı <strong>In production</strong> durumuna
+almak gerekir. Google bunun için bir ana sayfa, bir gizlilik politikası
+adresi ve yetkili bir alan adı ister. Ücretsiz yol GitHub Pages:</p>
+<ol type="1">
+<li>GitHub'da <code>kullaniciadin.github.io</code> adlı <strong>herkese
+açık</strong> bir depo oluştur.</li>
+<li>İçine bir <code>index.html</code> (ana sayfa) ve bir
+<code>privacy.html</code> (gizlilik politikası) koy. Bu deponun
+dosyalarını örnek alabilirsin.</li>
+<li>Birkaç dakika içinde site
+<code>https://kullaniciadin.github.io</code> adresinde açılır.</li>
+<li>Google Cloud'da <strong>Branding</strong> sayfasında şunları doldur
+ve kaydet:
+<ul>
+<li><strong>Application home page:</strong>
+<code>https://kullaniciadin.github.io</code></li>
+<li><strong>Application privacy policy link:</strong>
+<code>https://kullaniciadin.github.io/privacy.html</code></li>
+<li><strong>Authorized domains:</strong>
+<code>kullaniciadin.github.io</code></li>
+</ul></li>
+<li><strong>Audience</strong> sayfasında <strong>Publish app</strong>'e
+bas ve onayla.</li>
+</ol>
+<p>Notlar:</p>
+<ul>
+<li>Yayınlanan ama Google tarafından doğrulanmamış uygulamada oturum
+açarken "Google bu uygulamayı doğrulamadı" uyarısı çıkar. Kişisel
+kullanımda bu normaldir (bkz. <a href="#7-sorun-giderme">Sorun
+giderme</a>).</li>
+<li>Doğrulanmamış uygulamalar 100 kullanıcıyla sınırlıdır; kişisel
+kullanım için sorun değildir.</li>
+<li>Başkasının alan adını yazma. Yetkili alan adı senin kontrolündeki
+bir adres olmalı.</li>
+<li>Google 6 ay boyunca kullanılmayan OAuth istemcilerini
+silebilir.</li>
+</ul>
+<h2 id="4-rcloneda-drive-bağlantısını-kur">4. rclone'da Drive
+bağlantısını kur</h2>
+<p>PowerShell'de:</p>
+<pre class="powershell"><code>rclone config</code></pre>
+<p>Sırasıyla:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Soru</th>
+<th>Cevap</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>n) New remote</code></td>
+<td><code>n</code></td>
+</tr>
+<tr class="even">
+<td><code>name&gt;</code></td>
+<td><code>gdrive</code> (istediğin bir ad)</td>
+</tr>
+<tr class="odd">
+<td><code>Storage&gt;</code></td>
+<td><code>drive</code></td>
+</tr>
+<tr class="even">
+<td><code>client_id&gt;</code></td>
+<td>2. adımdaki Client ID</td>
+</tr>
+<tr class="odd">
+<td><code>client_secret&gt;</code></td>
+<td>2. adımdaki Client secret</td>
+</tr>
+<tr class="even">
+<td><code>scope&gt;</code></td>
+<td><code>1</code> (drive, tam erişim)</td>
+</tr>
+<tr class="odd">
+<td><code>service_account_file&gt;</code></td>
+<td>boş bırak, Enter</td>
+</tr>
+<tr class="even">
+<td><code>Edit advanced config?</code></td>
+<td><code>n</code></td>
+</tr>
+<tr class="odd">
+<td><code>Use web browser to automatically authenticate?</code></td>
+<td><code>y</code></td>
+</tr>
+</tbody>
+</table>
+<p>Tarayıcı açılır; Google hesabınla gir ve izin ver. Ardından:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Soru</th>
+<th>Cevap</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Configure this as a Shared Drive (Team Drive)?</code></td>
+<td><code>n</code></td>
+</tr>
+<tr class="even">
+<td><code>Keep this "gdrive" remote?</code></td>
+<td><code>y</code></td>
+</tr>
+</tbody>
+</table>
+<p>Çalıştığını kontrol et:</p>
+<pre class="powershell"><code>rclone lsd gdrive:</code></pre>
+<p>Drive'ındaki klasörler listelenmeli.</p>
+<p><strong>Zaten bir <code>gdrive</code> bağlantın varsa</strong> ve
+ortak istemciden kendi istemcine geçmek istiyorsan,
+<code>rclone config</code> içinde bağlantıyı düzenleyip (<code>e</code>)
+client ID ve secret'ı gir, sonra şunu çalıştır:</p>
+<pre class="powershell"><code>rclone config reconnect gdrive:</code></pre>
+<h2 id="5-klasörü-yükle">5. Klasörü yükle</h2>
+<p>Aşağıdaki örneklerde:</p>
+<ul>
+<li><code>D:\KaynakKlasor</code> yüklemek istediğin yerel klasör,</li>
+<li><code>gdrive:Yedek/KaynakKlasor</code> Drive'daki hedef klasör.</li>
+</ul>
+<p>Önce <strong>deneme çalıştırması</strong> yap; hiçbir şey yüklemez,
+ne yapılacağını gösterir:</p>
+<pre class="powershell"><code>rclone copy &quot;D:\KaynakKlasor&quot; &quot;gdrive:Yedek/KaynakKlasor&quot; --dry-run --exclude &quot;desktop.ini&quot; --exclude &quot;Thumbs.db&quot; --exclude &quot;*.lnk&quot;</code></pre>
+<p>Sonra asıl yüklemeyi başlat:</p>
+<pre class="powershell"><code>rclone copy &quot;D:\KaynakKlasor&quot; &quot;gdrive:Yedek/KaynakKlasor&quot; `
+  --exclude &quot;desktop.ini&quot; --exclude &quot;Thumbs.db&quot; --exclude &quot;*.lnk&quot; `
+  --transfers 4 --checkers 8 --tpslimit 10 `
+  --drive-chunk-size 64M --drive-stop-on-upload-limit `
+  --progress `
+  --log-file &quot;$env:USERPROFILE\rclone-yukleme.log&quot; --log-level INFO</code></pre>
+<p>Seçeneklerin anlamı:</p>
+<ul>
+<li><strong><code>copy</code></strong>: Yalnızca eksik ya da değişmiş
+dosyaları kopyalar, Drive'daki hiçbir şeyi silmez.
+<strong><code>sync</code> kullanma</strong>; <code>sync</code> hedefi
+kaynağa eşitler ve kaynakta olmayan dosyaları Drive'dan siler.</li>
+<li><strong><code>--exclude</code></strong>: Windows'un kendi
+oluşturduğu <code>desktop.ini</code>, <code>Thumbs.db</code> ve kısayol
+(<code>.lnk</code>) dosyalarını atlar.</li>
+<li><strong><code>--transfers 4</code></strong>: Aynı anda 4 dosya
+yükler. Bağlantın hızlıysa 8'e çıkarabilirsin.</li>
+<li><strong><code>--tpslimit 10</code></strong>: Saniyedeki istek
+sayısını sınırlar; 403 hız sınırı hatalarını azaltır.</li>
+<li><strong><code>--drive-chunk-size 64M</code></strong>: Büyük
+dosyalarda yüklemeyi hızlandırır (dosya başına daha fazla RAM
+kullanır).</li>
+<li><strong><code>--drive-stop-on-upload-limit</code></strong>:
+Google'ın günlük 750 GB yükleme sınırına gelince boşuna denemek yerine
+durur.</li>
+<li><strong><code>--log-file</code></strong>: Her şeyi kullanıcı
+klasöründeki <code>rclone-yukleme.log</code> dosyasına yazar.</li>
+</ul>
+<p>Yükleme yarıda kalırsa <strong>aynı komutu tekrar çalıştır</strong>.
+rclone zaten yüklenmiş dosyaları atlar ve kaldığı yerden devam eder.</p>
+<h3 id="arka-planda-çalıştırmak">Arka planda çalıştırmak</h3>
+<p>PowerShell penceresini kapatsan da devam etmesi için:</p>
+<pre class="powershell"><code>Start-Process -WindowStyle Hidden -FilePath &quot;rclone&quot; -ArgumentList @(
+  &#39;copy&#39;, &#39;D:\KaynakKlasor&#39;, &#39;gdrive:Yedek/KaynakKlasor&#39;,
+  &#39;--exclude&#39;, &#39;desktop.ini&#39;, &#39;--exclude&#39;, &#39;Thumbs.db&#39;, &#39;--exclude&#39;, &#39;*.lnk&#39;,
+  &#39;--transfers&#39;, &#39;4&#39;, &#39;--checkers&#39;, &#39;8&#39;, &#39;--tpslimit&#39;, &#39;10&#39;,
+  &#39;--drive-chunk-size&#39;, &#39;64M&#39;, &#39;--drive-stop-on-upload-limit&#39;,
+  &#39;--stats&#39;, &#39;1m&#39;, &#39;--stats-one-line&#39;,
+  &#39;--log-file&#39;, &quot;$env:USERPROFILE\rclone-yukleme.log&quot;, &#39;--log-level&#39;, &#39;INFO&#39;
+)</code></pre>
+<p>İlerlemeyi izlemek için:</p>
+<pre class="powershell"><code>Get-Content &quot;$env:USERPROFILE\rclone-yukleme.log&quot; -Tail 20 -Wait</code></pre>
+<p>Durdurmak için:</p>
+<pre class="powershell"><code>Stop-Process -Name rclone</code></pre>
+<blockquote>
+<p>Bilgisayar uyku moduna geçerse yükleme durur. Uzun yüklemelerde güç
+ayarlarından uykuyu geçici olarak kapat.</p>
+</blockquote>
+<h2 id="6-yüklemeyi-doğrula">6. Yüklemeyi doğrula</h2>
+<p>Yükleme bitince yerel klasörle Drive'ı karşılaştır:</p>
+<pre class="powershell"><code>rclone check &quot;D:\KaynakKlasor&quot; &quot;gdrive:Yedek/KaynakKlasor&quot; --one-way `
+  --exclude &quot;desktop.ini&quot; --exclude &quot;Thumbs.db&quot; --exclude &quot;*.lnk&quot;</code></pre>
+<ul>
+<li><strong><code>--one-way</code></strong>: Yalnızca yereldeki
+dosyaların Drive'da olup olmadığına bakar.</li>
+<li>Sonunda <code>0 differences found</code> görüyorsan her dosya
+eksiksiz ve aynı (MD5 karşılaştırmasıyla) yüklenmiştir.</li>
+</ul>
+<p>Boyut ve dosya sayısını karşılaştırmak için:</p>
+<pre class="powershell"><code>rclone size &quot;D:\KaynakKlasor&quot;
+rclone size &quot;gdrive:Yedek/KaynakKlasor&quot;</code></pre>
+<h2 id="7-sorun-giderme">7. Sorun giderme</h2>
+<h3
+id="error-403-rate-limit-exceeded--ratelimitexceeded"><code>Error 403: Rate Limit Exceeded</code>
+/ <code>rateLimitExceeded</code></h3>
+<ul>
+<li>Ortak rclone istemcisini kullanıyorsundur. <a
+href="#2-google-cloudda-kendi-oauth-istemcini-oluştur">2. adım</a> ile
+kendi istemcini oluştur ve bağlantıya gir.</li>
+<li>Kendi istemcinle de alıyorsan <code>--tpslimit</code> değerini düşür
+(ör. <code>5</code>) ve <code>--transfers</code>'ı azalt.</li>
+<li>Bağlantının gerçekten kendi istemcini kullandığını görmek için
+<code>rclone config show gdrive:</code> çıktısında
+<code>client_id</code> satırı dolu olmalı.</li>
+</ul>
+<h3
+id="user-rate-limit-exceeded--uploadlimitexceeded"><code>User rate limit exceeded</code>
+/ <code>uploadLimitExceeded</code></h3>
+<p>Google bir hesaba günde en fazla <strong>750 GB</strong> yüklemeye
+izin verir. Sınır yaklaşık 24 saat sonra sıfırlanır. Ertesi gün aynı
+komutu çalıştır; rclone kaldığı yerden devam eder.</p>
+<h3 id="google-bu-uygulamayı-doğrulamadı-ekranı">"Google bu uygulamayı
+doğrulamadı" ekranı</h3>
+<p>Kendi oluşturduğun, doğrulanmamış uygulamada bu uyarı normaldir.
+<strong>Gelişmiş</strong> (Advanced) bağlantısına, ardından
+<strong>rclone adlı uygulamaya git (güvenli değil)</strong> seçeneğine
+bas. Bunu yalnızca <strong>kendi oluşturduğun</strong> uygulama için
+yap.</p>
+<h3
+id="error-403-access_denied"><code>Error 403: access_denied</code></h3>
+<p>Uygulama <strong>Testing</strong> durumunda ve oturum açtığın hesap
+test kullanıcısı değil. Google Cloud'da <strong>Audience</strong>
+sayfasından hesabını test kullanıcısı olarak ekle.</p>
+<h3 id="bir-hafta-sonra-invalid_grant--token-expired">Bir hafta sonra
+<code>invalid_grant</code> / <code>token expired</code></h3>
+<p>Uygulama <strong>Testing</strong> durumundaysa izin 7 günde biter.
+İki seçenek:</p>
+<ul>
+<li><p>Uygulamayı yayınla (<a
+href="#3-uygulamayı-yayınla-isteğe-bağlı-ama-önerilir">3.
+adım</a>).</p></li>
+<li><p>Ya da izni yenile:</p>
+<pre class="powershell"><code>rclone config reconnect gdrive:</code></pre></li>
+</ul>
+<h3 id="publish-app-düğmesi-gri"><strong>Publish app</strong> düğmesi
+gri</h3>
+<p><strong>Branding</strong> sayfasında uygulama adı, destek e-postası,
+ana sayfa ve gizlilik politikası adresleri eksik. Bunları ve yetkili
+alan adını doldur, kaydet, sonra <strong>Audience</strong> sayfasına
+dön.</p>
+<h3 id="yetkili-alan-adı-kabul-edilmiyor">Yetkili alan adı kabul
+edilmiyor</h3>
+<p><code>github.com</code> gibi sana ait olmayan bir alan adı yazma.
+GitHub Pages kullanıyorsan <code>kullaniciadin.github.io</code> yaz ve
+ana sayfa ile gizlilik adreslerinin de bu alan adı altında olduğundan
+emin ol.</p>
+<h2 id="8-yardımcı-powershell-betiği">8. Yardımcı PowerShell betiği</h2>
+<p><a
+href="scripts/drive-yukle.ps1"><code>scripts/drive-yukle.ps1</code></a>
+5. ve 6. adımları tek komutta yapar: önce isteğe bağlı deneme
+çalıştırması, sonra yükleme, en sonda doğrulama.</p>
+<pre class="powershell"><code># Betiği indirdikten sonra (bir kez):
+Unblock-File .\scripts\drive-yukle.ps1
+
+# Deneme çalıştırması:
+.\scripts\drive-yukle.ps1 -Kaynak &quot;D:\KaynakKlasor&quot; -Hedef &quot;gdrive:Yedek/KaynakKlasor&quot; -Deneme
+
+# Asıl yükleme ve doğrulama:
+.\scripts\drive-yukle.ps1 -Kaynak &quot;D:\KaynakKlasor&quot; -Hedef &quot;gdrive:Yedek/KaynakKlasor&quot;</code></pre>
+<p>PowerShell betik çalıştırmaya izin vermiyorsa, yalnızca o pencere
+için:</p>
+<pre class="powershell"><code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass</code></pre>
+<hr />
+<h2 id="güvenlik">Güvenlik</h2>
+<ul>
+<li><code>rclone.conf</code> dosyası Drive erişim anahtarını içerir.
+Kimseyle paylaşma, depoya koyma. Yerini görmek için:
+<code>rclone config file</code>.</li>
+<li>İstersen <code>rclone config</code> içinde <strong>s) Set
+configuration password</strong> ile yapılandırmayı
+şifreleyebilirsin.</li>
+<li>Client ID ve secret'ını yanlışlıkla paylaştıysan Google Cloud'da
+<strong>Clients</strong> sayfasından istemciyi sil ve yenisini
+oluştur.</li>
+</ul>
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul>
+<li>rclone Google Drive belgesi: <a
+href="https://rclone.org/drive/">https://rclone.org/drive/</a></li>
+<li>rclone komut belgeleri: <a
+href="https://rclone.org/commands/">https://rclone.org/commands/</a></li>
+<li>Google Drive depolama ve yükleme sınırları: <a
+href="https://support.google.com/a/answer/172541">https://support.google.com/a/answer/172541</a></li>
+</ul>
+<h2 id="lisans">Lisans</h2>
+<p><a href="LICENSE">MIT</a></p>
+<footer>
+<p><a href="privacy.html">Gizlilik Politikası</a> · <a href="https://github.com/atiince/atiince.github.io">GitHub deposu</a> · <a href="LICENSE">MIT Lisansı</a></p>
+</footer>
+</main>
+</body>
+</html>
